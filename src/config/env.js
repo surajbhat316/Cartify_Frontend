@@ -24,6 +24,7 @@ export const env = Object.freeze({
   appName: metaEnv.VITE_APP_NAME?.trim() || 'Cartify',
   apiBaseUrl: (metaEnv.VITE_API_BASE_URL?.trim() || 'http://localhost:8080').replace(/\/+$/, ''),
   productsEndpoint: normalizeEndpoint(metaEnv.VITE_PRODUCTS_ENDPOINT, '/api/products'),
+  productsPageSize: parsePositiveNumber(metaEnv.VITE_PRODUCTS_PAGE_SIZE, 6),
   publicStorefrontKey: metaEnv.VITE_PUBLIC_STOREFRONT_KEY?.trim() || '',
   supportEmail: metaEnv.VITE_SUPPORT_EMAIL?.trim() || 'support@cartify.store',
   freeShippingThreshold: parsePositiveNumber(metaEnv.VITE_FREE_SHIPPING_THRESHOLD, 75),

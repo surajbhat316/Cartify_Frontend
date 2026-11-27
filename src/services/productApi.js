@@ -1,23 +1,8 @@
 import { env } from '../config/env.js';
 
-/**
- * Extracts an array of product objects from common Spring Boot response shapes:
- * - Direct JSON array: [...]
- * - Spring Data Page<T>: { content: [...] }
- * - Wrapped payload: { data: [...] } or { products: [...] }
- * @param {unknown} payload
- * @returns {Array<Record<string, unknown>>}
- */
-export function extractProductList(payload) {
-  if (Array.isArray(payload)) {
-    return payload;
-  }
-  if (payload && typeof payload === 'object') {
-    if (Array.isArray(payload.content)) return payload.content;
-    if (Array.isArray(payload.data)) return payload.data;
-    if (Array.isArray(payload.products)) return payload.products;
-  }
-  throw new Error('Unexpected response format from products API.');
+function toNonNegativeInt(value, fallback) {
+  const num = Number(value);
+  return Number.isFinite(num) && num >= 0 ? Math.floor(num) : fallback;
 }
 
 /**
@@ -64,20 +49,95 @@ export function normalizeProduct(raw, index = 0) {
 }
 
 /**
- * Builds the full products endpoint URL from environment configuration.
- * @returns {string}
+ * Extracts normalized products and pagination metadata from common Spring Boot responses:
+ * - Standard wrapper: { success: true, data: { items: [...], page, size, totalElements, totalPages, last } }
+ * - Spring Data Page<T>: { content: [...], number, size, totalElements, totalPages, last }
+ * - Direct JSON array or wrapped { data: [...] } / { products: [...] }
+ * @param {unknown} payload
  */
-export function getProductsEndpointUrl() {
-  return `${env.apiBaseUrl}${env.productsEndpoint}`;
+export function extractPaginatedProducts(payload) {
+  if (payload && typeof payload === 'object' && payload.success === false) {
+    throw new Error(String(payload.message || 'Backend returned an unsuccessful response.'));
+  }
+
+  let rawItems = null;
+  let pageMeta = {};
+
+  if (Array.isArray(payload)) {
+    rawItems = payload;
+  } else if (payload && typeof payload === 'object') {
+    if (payload.data && typeof payload.data === 'object' && Array.isArray(payload.data.items)) {
+      rawItems = payload.data.items;
+      pageMeta = payload.data;
+    } else if (Array.isArray(payload.items)) {
+      rawItems = payload.items;
+      pageMeta = payload;
+    } else if (Array.isArray(payload.content)) {
+      rawItems = payload.content;
+      pageMeta = payload;
+    } else if (Array.isArray(payload.data)) {
+      rawItems = payload.data;
+    } else if (Array.isArray(payload.products)) {
+      rawItems = payload.products;
+    }
+  }
+
+  if (!rawItems) {
+    throw new Error('Unexpected response format from products API.');
+  }
+
+  const items = rawItems.map((item, idx) => normalizeProduct(item, idx));
+  const page = toNonNegativeInt(pageMeta.page ?? pageMeta.number, 0);
+  const size = toNonNegativeInt(pageMeta.size, items.length);
+  const totalElements = toNonNegativeInt(pageMeta.totalElements, items.length);
+  const totalPages = Math.max(
+    1,
+    toNonNegativeInt(pageMeta.totalPages, totalElements > 0 ? 1 : 0)
+  );
+  const last = typeof pageMeta.last === 'boolean' ? pageMeta.last : page >= totalPages - 1;
+
+  return {
+    items,
+    page,
+    size,
+    totalElements,
+    totalPages,
+    last,
+  };
 }
 
 /**
- * Fetches all products from the Spring Boot backend API.
- * @param {{ signal?: AbortSignal }} [options]
- * @returns {Promise<Array>}
+ * Builds the full products endpoint URL from environment configuration.
+ * @param {{ page?: number, size?: number }} [params]
+ * @returns {string}
  */
-export async function fetchProducts({ signal } = {}) {
-  const url = getProductsEndpointUrl();
+export function getProductsEndpointUrl(params) {
+  const baseUrl = `${env.apiBaseUrl}${env.productsEndpoint}`;
+  if (!params) return baseUrl;
+
+  const search = new URLSearchParams();
+  if (Number.isInteger(params.page) && params.page >= 0) {
+    search.set('page', String(params.page));
+  }
+  if (Number.isInteger(params.size) && params.size > 0) {
+    search.set('size', String(params.size));
+  }
+
+  const query = search.toString();
+  if (!query) return baseUrl;
+  return `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}${query}`;
+}
+
+/**
+ * Fetches a page of products from the Spring Boot backend API.
+ * @param {{ page?: number, size?: number, signal?: AbortSignal }} [options]
+ */
+export async function fetchProducts({
+  page = 0,
+  size = env.productsPageSize,
+  signal,
+} = {}) {
+  const url = getProductsEndpointUrl({ page, size });
   const headers = {
     Accept: 'application/json',
   };
@@ -93,6 +153,5 @@ export async function fetchProducts({ signal } = {}) {
   }
 
   const payload = await response.json();
-  const list = extractProductList(payload);
-  return list.map((item, idx) => normalizeProduct(item, idx));
+  return extractPaginatedProducts(payload);
 }

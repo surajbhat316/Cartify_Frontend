@@ -1,20 +1,67 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { extractProductList, normalizeProduct } from './productApi.js';
+import { extractPaginatedProducts, normalizeProduct } from './productApi.js';
 
-describe('extractProductList', () => {
+describe('extractPaginatedProducts', () => {
+  it('parses the wrapped Spring Boot paginated data.items response', () => {
+    const result = extractPaginatedProducts({
+      success: true,
+      timestamp: '2026-11-27T23:24:17.3556158',
+      data: {
+        items: [
+          {
+            productId: 1,
+            name: 'iPhone',
+            description: 'Mobile Phone',
+            price: 50000,
+          },
+        ],
+        page: 0,
+        size: 1,
+        totalElements: 2,
+        totalPages: 2,
+        last: false,
+      },
+    });
+
+    assert.equal(result.items.length, 1);
+    assert.equal(result.items[0].id, '1');
+    assert.equal(result.items[0].name, 'iPhone');
+    assert.equal(result.page, 0);
+    assert.equal(result.size, 1);
+    assert.equal(result.totalElements, 2);
+    assert.equal(result.totalPages, 2);
+    assert.equal(result.last, false);
+  });
+
   it('accepts a direct JSON array', () => {
-    const result = extractProductList([{ id: 1, name: 'Phone' }]);
-    assert.equal(result.length, 1);
+    const result = extractPaginatedProducts([{ id: 1, name: 'Phone' }]);
+    assert.equal(result.items.length, 1);
+    assert.equal(result.totalElements, 1);
+    assert.equal(result.totalPages, 1);
+    assert.equal(result.last, true);
   });
 
   it('accepts a Spring Data Page response', () => {
-    const result = extractProductList({ content: [{ id: 2, name: 'Shoes' }], totalElements: 1 });
-    assert.equal(result[0].name, 'Shoes');
+    const result = extractPaginatedProducts({
+      content: [{ id: 2, name: 'Shoes' }],
+      number: 1,
+      size: 1,
+      totalElements: 2,
+      totalPages: 2,
+      last: true,
+    });
+    assert.equal(result.items[0].name, 'Shoes');
+    assert.equal(result.page, 1);
+    assert.equal(result.last, true);
   });
 
-  it('throws on invalid payload shape', () => {
-    assert.throws(() => extractProductList({ message: 'oops' }), /Unexpected response format/);
+  it('throws when success is false or payload shape is invalid', () => {
+    assert.throws(
+      () => extractPaginatedProducts({ success: false, message: 'Catalog unavailable' }),
+      /Catalog unavailable/
+    );
+    assert.throws(() => extractPaginatedProducts({ message: 'oops' }), /Unexpected response format/);
   });
 });
 

@@ -8,14 +8,38 @@ import { WelcomeHero } from './components/WelcomeHero.jsx';
 import { useCart } from './hooks/useCart.js';
 import { useProductFilter } from './hooks/useProductFilter.js';
 import { useProducts } from './hooks/useProducts.js';
+import { scrollToSection } from './utils/scroll.js';
 
 export default function App() {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [inspectedProduct, setInspectedProduct] = useState(null);
 
-  const { products, isLoading, error, refetch } = useProducts();
+  const {
+    products,
+    page,
+    pageSize,
+    totalElements,
+    totalPages,
+    isLastPage,
+    isLoading,
+    error,
+    goToPage,
+    changePageSize,
+    refetch,
+  } = useProducts();
   const filter = useProductFilter(products);
   const cart = useCart();
+
+  function handlePageChange(nextPage) {
+    filter.setSelectedCategory('All');
+    goToPage(nextPage);
+    scrollToSection('products');
+  }
+
+  function handlePageSizeChange(nextSize) {
+    filter.setSelectedCategory('All');
+    changePageSize(nextSize);
+  }
 
   return (
     <>
@@ -27,11 +51,16 @@ export default function App() {
       />
 
       <main>
-        <WelcomeHero productCount={products.length} isLoading={isLoading} />
+        <WelcomeHero productCount={totalElements} isLoading={isLoading} />
 
         <ProductGrid
           products={filter.filteredProducts}
-          totalCount={products.length}
+          pageCount={products.length}
+          totalCount={totalElements}
+          page={page}
+          pageSize={pageSize}
+          totalPages={totalPages}
+          isLastPage={isLastPage}
           isLoading={isLoading}
           error={error}
           categories={filter.categories}
@@ -40,6 +69,8 @@ export default function App() {
           sortBy={filter.sortBy}
           onSortChange={filter.setSortBy}
           onResetFilters={filter.resetFilters}
+          onPageChange={handlePageChange}
+          onPageSizeChange={handlePageSizeChange}
           onRetry={refetch}
           onAddToCart={cart.addItem}
           onQuickView={setInspectedProduct}

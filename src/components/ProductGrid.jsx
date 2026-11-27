@@ -1,10 +1,16 @@
 import { SORT_OPTIONS } from '../hooks/useProductFilter.js';
 import { getProductsEndpointUrl } from '../services/productApi.js';
+import { Pagination } from './Pagination.jsx';
 import { ProductCard } from './ProductCard.jsx';
 
 export function ProductGrid({
   products,
+  pageCount,
   totalCount,
+  page,
+  pageSize,
+  totalPages,
+  isLastPage,
   isLoading,
   error,
   categories,
@@ -13,11 +19,15 @@ export function ProductGrid({
   sortBy,
   onSortChange,
   onResetFilters,
+  onPageChange,
+  onPageSizeChange,
   onRetry,
   onAddToCart,
   onQuickView,
 }) {
   const endpointUrl = getProductsEndpointUrl();
+  const isInitialLoading = isLoading && pageCount === 0;
+  const isRefreshingPage = isLoading && pageCount > 0;
 
   return (
     <section id="products" className="showcase">
@@ -32,7 +42,9 @@ export function ProductGrid({
             <span style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
               {isLoading
                 ? 'Loading products...'
-                : `Showing ${products.length} of ${totalCount} ${totalCount === 1 ? 'product' : 'products'}`}
+                : totalPages > 1
+                  ? `Showing ${products.length} on page ${page + 1} (${totalCount} total)`
+                  : `Showing ${products.length} of ${totalCount} ${totalCount === 1 ? 'product' : 'products'}`}
             </span>
             <button
               type="button"
@@ -46,7 +58,7 @@ export function ProductGrid({
           </div>
         </div>
 
-        {!isLoading && !error && totalCount > 0 && (
+        {!isInitialLoading && !error && pageCount > 0 && (
           <div className="filter-toolbar">
             <div className="category-pills" role="tablist" aria-label="Product categories">
               {categories.map((category) => {
@@ -86,7 +98,7 @@ export function ProductGrid({
           </div>
         )}
 
-        {isLoading ? (
+        {isInitialLoading ? (
           <div className="product-grid" aria-label="Loading products">
             {Array.from({ length: 6 }).map((_, index) => (
               <div key={index} className="skeleton-card" aria-hidden="true">
@@ -110,7 +122,7 @@ export function ProductGrid({
               Retry Connection
             </button>
           </div>
-        ) : totalCount === 0 ? (
+        ) : pageCount === 0 ? (
           <div className="empty-state">
             <h3 style={{ marginTop: 0 }}>No products yet</h3>
             <p style={{ color: 'var(--text-secondary)', marginBottom: '1.25rem' }}>
@@ -132,16 +144,32 @@ export function ProductGrid({
             </button>
           </div>
         ) : (
-          <div className="product-grid">
-            {products.map((product) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                onAddToCart={onAddToCart}
-                onQuickView={onQuickView}
-              />
-            ))}
-          </div>
+          <>
+            <div
+              className={`product-grid ${isRefreshingPage ? 'product-grid-updating' : ''}`}
+              aria-busy={isRefreshingPage}
+            >
+              {products.map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  onAddToCart={onAddToCart}
+                  onQuickView={onQuickView}
+                />
+              ))}
+            </div>
+
+            <Pagination
+              page={page}
+              pageSize={pageSize}
+              totalPages={totalPages}
+              totalElements={totalCount}
+              isLastPage={isLastPage}
+              isLoading={isLoading}
+              onPageChange={onPageChange}
+              onPageSizeChange={onPageSizeChange}
+            />
+          </>
         )}
       </div>
     </section>

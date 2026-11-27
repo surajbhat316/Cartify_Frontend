@@ -437,7 +437,9 @@ a {
 
 /* Products Section */
 .showcase {
-  padding: 4rem 0 5rem;
+  scroll-margin-top: 4.5rem;
+  min-height: calc(100vh - 4.5rem);
+  padding: 3rem 0 4rem;
 }
 
 .section-header {
@@ -516,6 +518,12 @@ a {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1.5rem;
+  transition: opacity 0.15s ease;
+}
+
+.product-grid-updating {
+  opacity: 0.55;
+  pointer-events: none;
 }
 
 .product-card {
@@ -873,6 +881,102 @@ a {
   border-radius: var(--radius-md);
   border: 1px dashed var(--border-strong);
   background-color: var(--bg-surface);
+}
+
+/* Pagination */
+.pagination-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 2.25rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.pagination-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.pagination-summary {
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.page-size-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.page-size-select {
+  padding: 0.35rem 0.65rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.page-numbers {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.page-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.25rem;
+  height: 2.25rem;
+  padding: 0 0.85rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.page-btn.page-num {
+  padding: 0;
+}
+
+.page-btn:hover:not(:disabled) {
+  border-color: var(--text-primary);
+}
+
+.page-btn.active {
+  background-color: var(--bg-ink);
+  border-color: var(--bg-ink);
+  color: var(--text-inverse);
+}
+
+.page-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.page-ellipsis {
+  padding-inline: 0.25rem;
+  color: var(--text-secondary);
 }
 
 /* Footer */
