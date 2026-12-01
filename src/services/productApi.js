@@ -1,4 +1,5 @@
 import { env } from '../config/env.js';
+import { apiRequest } from './httpClient.js';
 
 function toNonNegativeInt(value, fallback) {
   const num = Number(value);
@@ -153,39 +154,11 @@ export async function fetchProducts({
   signal,
 } = {}) {
   const url = getProductsEndpointUrl({ page, size, search });
-
-  function buildHeaders(token) {
-    const headers = { Accept: 'application/json' };
-    if (env.publicStorefrontKey) {
-      headers['X-Storefront-Key'] = env.publicStorefrontKey;
-    }
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-    return headers;
-  }
-
-  let response = await fetch(url, {
+  const payload = await apiRequest(url, {
     method: 'GET',
-    headers: buildHeaders(accessToken),
+    accessToken,
+    onUnauthorizedRefresh,
     signal,
   });
-
-  if (response.status === 401 && accessToken && typeof onUnauthorizedRefresh === 'function') {
-    const freshToken = await onUnauthorizedRefresh();
-    if (freshToken) {
-      response = await fetch(url, {
-        method: 'GET',
-        headers: buildHeaders(freshToken),
-        signal,
-      });
-    }
-  }
-
-  if (!response.ok) {
-    throw new Error(`Backend returned HTTP ${response.status} (${response.statusText || 'Error'})`);
-  }
-
-  const payload = await response.json();
   return extractPaginatedProducts(payload);
 }

@@ -1,30 +1,8 @@
 import { env } from '../config/env.js';
+import { apiRequest, extractErrorMessage } from './httpClient.js';
 
 function buildAuthUrl(endpoint) {
   return `${env.apiBaseUrl}${endpoint}`;
-}
-
-async function safeParseJson(response) {
-  try {
-    return await response.json();
-  } catch {
-    return null;
-  }
-}
-
-function extractErrorMessage(payload, fallbackStatus) {
-  if (payload && typeof payload === 'object') {
-    if (typeof payload.message === 'string' && payload.message.trim()) {
-      return payload.message.trim();
-    }
-    if (typeof payload.error === 'string' && payload.error.trim()) {
-      return payload.error.trim();
-    }
-    if (payload.data && typeof payload.data.message === 'string' && payload.data.message.trim()) {
-      return payload.data.message.trim();
-    }
-  }
-  return fallbackStatus;
 }
 
 /**
@@ -62,56 +40,20 @@ export function extractAuthSession(payload) {
   };
 }
 
-async function postAuthJson(endpoint, body, { accessToken = '', signal } = {}) {
-  const headers = {
-    Accept: 'application/json',
-    'Content-Type': 'application/json',
-  };
-
-  if (env.publicStorefrontKey) {
-    headers['X-Storefront-Key'] = env.publicStorefrontKey;
-  }
-  if (accessToken) {
-    headers.Authorization = `Bearer ${accessToken}`;
-  }
-
-  const response = await fetch(buildAuthUrl(endpoint), {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-    signal,
-  });
-
-  const payload = await safeParseJson(response);
-
-  if (!response.ok) {
-    const error = new Error(
-      extractErrorMessage(
-        payload,
-        `Request failed with HTTP ${response.status} (${response.statusText || 'Error'})`
-      )
-    );
-    error.status = response.status;
-    throw error;
-  }
-
-  return payload;
-}
-
 /**
  * Registers a new user via POST /api/auth/register.
  * @param {{ name: string, email: string, password: string, signal?: AbortSignal }} params
  */
 export async function registerUser({ name, email, password, signal }) {
-  const payload = await postAuthJson(
-    env.authRegisterEndpoint,
-    {
+  const payload = await apiRequest(buildAuthUrl(env.authRegisterEndpoint), {
+    method: 'POST',
+    body: {
       name: name.trim(),
       email: email.trim(),
       password,
     },
-    { signal }
-  );
+    signal,
+  });
   return extractAuthSession(payload);
 }
 
@@ -120,14 +62,14 @@ export async function registerUser({ name, email, password, signal }) {
  * @param {{ email: string, password: string, signal?: AbortSignal }} params
  */
 export async function loginUser({ email, password, signal }) {
-  const payload = await postAuthJson(
-    env.authLoginEndpoint,
-    {
+  const payload = await apiRequest(buildAuthUrl(env.authLoginEndpoint), {
+    method: 'POST',
+    body: {
       email: email.trim(),
       password,
     },
-    { signal }
-  );
+    signal,
+  });
   return extractAuthSession(payload);
 }
 
@@ -136,11 +78,11 @@ export async function loginUser({ email, password, signal }) {
  * @param {{ refreshToken: string, signal?: AbortSignal }} params
  */
 export async function refreshSession({ refreshToken, signal }) {
-  const payload = await postAuthJson(
-    env.authRefreshEndpoint,
-    { refreshToken },
-    { signal }
-  );
+  const payload = await apiRequest(buildAuthUrl(env.authRefreshEndpoint), {
+    method: 'POST',
+    body: { refreshToken },
+    signal,
+  });
   return extractAuthSession(payload);
 }
 
@@ -154,21 +96,23 @@ export async function logoutUser({ refreshToken, accessToken = '', signal }) {
   if (!refreshToken) return;
 
   try {
-    await postAuthJson(
-      env.authLogoutEndpoint,
-      { refreshToken },
-      { accessToken, signal }
-    );
+    await apiRequest(buildAuthUrl(env.authLogoutEndpoint), {
+      method: 'POST',
+      body: { refreshToken },
+      accessToken,
+      signal,
+    });
   } catch (err) {
     if (err?.status !== 401) {
       throw err;
     }
 
     const refreshed = await refreshSession({ refreshToken, signal });
-    await postAuthJson(
-      env.authLogoutEndpoint,
-      { refreshToken: refreshed.refreshToken || refreshToken },
-      { accessToken: refreshed.accessToken, signal }
-    );
+    await apiRequest(buildAuthUrl(env.authLogoutEndpoint), {
+      method: 'POST',
+      body: { refreshToken: refreshed.refreshToken || refreshToken },
+      accessToken: refreshed.accessToken,
+      signal,
+    });
   }
 }

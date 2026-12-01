@@ -1,97 +1,188 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { env } from '../config/env.js';
+import {
+  addCartItem,
+  clearServerCart,
+  fetchCart,
+  removeCartItem,
+  updateCartItemQuantity,
+} from '../services/cartApi.js';
 
-const STORAGE_KEY = 'cartify_bag_v1';
-
-function readInitialCart() {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
+const EMPTY_CART = {
+  items: [],
+  itemCount: 0,
+  subtotal: 0,
+};
 
 /**
- * Manages Cartify shopping bag state with safe localStorage persistence.
+ * Manages Cartify shopping bag state backed by the Spring Boot /api/cart endpoints.
+ * Requires an authenticated session token.
  */
-export function useCart() {
-  const [items, setItems] = useState(readInitialCart);
+export function useCart({ accessToken = '', isAuthenticated = false, onUnauthorizedRefresh } = {}) {
+  const [cartState, setCartState] = useState(EMPTY_CART);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isMutating, setIsMutating] = useState(false);
+  const [cartError, setCartError] = useState('');
+
+  const tokenRef = useRef(accessToken);
+  const refreshRef = useRef(onUnauthorizedRefresh);
+  tokenRef.current = accessToken;
+  refreshRef.current = onUnauthorizedRefresh;
+
+  const loadCart = useCallback(async (signal) => {
+    if (!tokenRef.current) {
+      setCartState(EMPTY_CART);
+      return EMPTY_CART;
+    }
+
+    setIsLoading(true);
+    setCartError('');
+    try {
+      const next = await fetchCart({
+        accessToken: tokenRef.current,
+        onUnauthorizedRefresh: refreshRef.current,
+        signal,
+      });
+      setCartState(next);
+      return next;
+    } catch (err) {
+      if (err?.name === 'AbortError') return null;
+      setCartError(err instanceof Error ? err.message : 'Failed to load shopping bag.');
+      return null;
+    } finally {
+      if (!signal?.aborted) {
+        setIsLoading(false);
+      }
+    }
+  }, []);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-    } catch {
-      // Ignore storage quota or private browsing errors gracefully.
+    if (!isAuthenticated || !accessToken) {
+      setCartState(EMPTY_CART);
+      setCartError('');
+      setIsLoading(false);
+      return undefined;
     }
-  }, [items]);
 
-  const addItem = useCallback((product) => {
-    if (!product?.inStock) return;
+    const controller = new AbortController();
+    loadCart(controller.signal);
+    return () => controller.abort();
+  }, [isAuthenticated, accessToken, loadCart]);
 
-    setItems((prev) => {
-      const existing = prev.find((entry) => entry.productId === product.id);
-      if (existing) {
-        return prev.map((entry) =>
-          entry.productId === product.id ? { ...entry, quantity: entry.quantity + 1 } : entry
-        );
+  const runMutation = useCallback(
+    async (mutationFn, explicitToken) => {
+      const activeToken = explicitToken || tokenRef.current;
+      if (!activeToken) {
+        return { requiresAuth: true };
       }
-      return [
-        ...prev,
-        {
-          productId: product.id,
-          name: product.name,
-          category: product.category,
-          price: product.price,
-          quantity: 1,
-        },
-      ];
-    });
-  }, []);
 
-  const updateQuantity = useCallback((productId, delta) => {
-    setItems((prev) =>
-      prev
-        .map((entry) =>
-          entry.productId === productId ? { ...entry, quantity: entry.quantity + delta } : entry
-        )
-        .filter((entry) => entry.quantity > 0)
-    );
-  }, []);
+      setIsMutating(true);
+      setCartError('');
+      try {
+        const result = await mutationFn({
+          accessToken: activeToken,
+          onUnauthorizedRefresh: refreshRef.current,
+        });
+        if (result) {
+          setCartState(result);
+        } else {
+          const synced = await fetchCart({
+            accessToken: activeToken,
+            onUnauthorizedRefresh: refreshRef.current,
+          });
+          setCartState(synced);
+        }
+        return { ok: true };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Cart update failed.';
+        setCartError(message);
+        return { ok: false, error: message };
+      } finally {
+        setIsMutating(false);
+      }
+    },
+    []
+  );
 
-  const removeItem = useCallback((productId) => {
-    setItems((prev) => prev.filter((entry) => entry.productId !== productId));
-  }, []);
+  const addItem = useCallback(
+    async (product, quantity = 1, overrideToken = '') => {
+      if (!product?.inStock) return { ok: false };
+      return runMutation(
+        (auth) =>
+          addCartItem({
+            productId: product.id,
+            quantity,
+            ...auth,
+          }),
+        overrideToken
+      );
+    },
+    [runMutation]
+  );
 
-  const clearCart = useCallback(() => {
-    setItems([]);
+  const updateQuantity = useCallback(
+    async (productId, delta) => {
+      const target = cartState.items.find((entry) => entry.productId === String(productId));
+      if (!target) return { ok: false };
+
+      const nextQuantity = Math.max(0, target.quantity + delta);
+      return runMutation((auth) =>
+        updateCartItemQuantity({
+          productId: target.productId,
+          quantity: nextQuantity,
+          ...auth,
+        })
+      );
+    },
+    [cartState.items, runMutation]
+  );
+
+  const removeItem = useCallback(
+    async (productId) => {
+      return runMutation((auth) =>
+        removeCartItem({
+          productId,
+          ...auth,
+        })
+      );
+    },
+    [runMutation]
+  );
+
+  const clearCart = useCallback(async () => {
+    return runMutation((auth) => clearServerCart(auth));
+  }, [runMutation]);
+
+  const clearCartError = useCallback(() => {
+    setCartError('');
   }, []);
 
   const summary = useMemo(() => {
-    const itemCount = items.reduce((sum, entry) => sum + entry.quantity, 0);
-    const subtotal = items.reduce((sum, entry) => sum + entry.price * entry.quantity, 0);
-    const remainingForFreeShipping = Math.max(0, env.freeShippingThreshold - subtotal);
+    const remainingForFreeShipping = Math.max(0, env.freeShippingThreshold - cartState.subtotal);
     const freeShippingProgress = Math.min(
       100,
-      Math.round((subtotal / env.freeShippingThreshold) * 100)
+      Math.round((cartState.subtotal / env.freeShippingThreshold) * 100)
     );
 
     return {
-      itemCount,
-      subtotal,
       remainingForFreeShipping,
       freeShippingProgress,
     };
-  }, [items]);
+  }, [cartState.subtotal]);
 
   return {
-    items,
+    items: cartState.items,
+    itemCount: cartState.itemCount,
+    subtotal: cartState.subtotal,
+    isLoading,
+    isMutating,
+    cartError,
     addItem,
     updateQuantity,
     removeItem,
     clearCart,
+    reloadCart: loadCart,
+    clearCartError,
     ...summary,
   };
 }

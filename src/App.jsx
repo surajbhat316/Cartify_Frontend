@@ -15,7 +15,12 @@ import { scrollToSection } from './utils/scroll.js';
 export default function App() {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [inspectedProduct, setInspectedProduct] = useState(null);
-  const [authModalState, setAuthModalState] = useState({ isOpen: false, mode: 'login' });
+  const [pendingBagProduct, setPendingBagProduct] = useState(null);
+  const [authModalState, setAuthModalState] = useState({
+    isOpen: false,
+    mode: 'login',
+    notice: '',
+  });
 
   const auth = useAuth();
 
@@ -45,8 +50,46 @@ export default function App() {
     accessToken: auth.accessToken,
     onUnauthorizedRefresh: handleUnauthorizedRefresh,
   });
+
   const filter = useProductFilter(products);
-  const cart = useCart();
+  const cart = useCart({
+    accessToken: auth.accessToken,
+    isAuthenticated: auth.isAuthenticated,
+    onUnauthorizedRefresh: handleUnauthorizedRefresh,
+  });
+
+  function openAuthModal(mode = 'login', notice = '') {
+    setAuthModalState({ isOpen: true, mode, notice });
+  }
+
+  async function handleAddToBag(product) {
+    if (!auth.isAuthenticated) {
+      setPendingBagProduct(product);
+      openAuthModal('login', `Sign in to add "${product.name}" to your bag.`);
+      return { requiresAuth: true };
+    }
+    return cart.addItem(product, 1);
+  }
+
+  async function completePendingBagItem(session) {
+    if (!pendingBagProduct) return;
+    const itemToAdd = pendingBagProduct;
+    setPendingBagProduct(null);
+    const result = await cart.addItem(itemToAdd, 1, session?.accessToken);
+    if (result?.ok) {
+      setIsCartOpen(true);
+    }
+  }
+
+  async function handleLogin(credentials) {
+    const session = await auth.login(credentials);
+    await completePendingBagItem(session);
+  }
+
+  async function handleRegister(details) {
+    const session = await auth.register(details);
+    await completePendingBagItem(session);
+  }
 
   function handlePageChange(nextPage) {
     filter.setSelectedCategory('All');
@@ -81,7 +124,7 @@ export default function App() {
         user={auth.user}
         isAuthenticated={auth.isAuthenticated}
         isAuthSubmitting={auth.isSubmitting}
-        onOpenAuth={(mode) => setAuthModalState({ isOpen: true, mode })}
+        onOpenAuth={(mode) => openAuthModal(mode)}
         onLogout={auth.logout}
         cartCount={cart.itemCount}
         onOpenCart={() => setIsCartOpen(true)}
@@ -118,7 +161,7 @@ export default function App() {
           onPageChange={handlePageChange}
           onPageSizeChange={handlePageSizeChange}
           onRetry={refetch}
-          onAddToCart={cart.addItem}
+          onAddToCart={handleAddToBag}
           onQuickView={setInspectedProduct}
         />
       </main>
@@ -128,29 +171,41 @@ export default function App() {
       <AuthModal
         isOpen={authModalState.isOpen}
         initialMode={authModalState.mode}
+        notice={authModalState.notice}
         isSubmitting={auth.isSubmitting}
         serverError={auth.authError}
         onClearError={auth.clearError}
-        onLogin={auth.login}
-        onRegister={auth.register}
-        onClose={() => setAuthModalState((prev) => ({ ...prev, isOpen: false }))}
+        onLogin={handleLogin}
+        onRegister={handleRegister}
+        onClose={() => {
+          setPendingBagProduct(null);
+          setAuthModalState((prev) => ({ ...prev, isOpen: false, notice: '' }));
+        }}
       />
 
       <ProductModal
         product={inspectedProduct}
         onClose={() => setInspectedProduct(null)}
-        onAddToCart={(product) => {
-          cart.addItem(product);
-          setIsCartOpen(true);
+        onAddToCart={async (product) => {
+          const result = await handleAddToBag(product);
+          if (result?.ok) {
+            setIsCartOpen(true);
+          }
         }}
       />
 
       <CartDrawer
         isOpen={isCartOpen}
+        isAuthenticated={auth.isAuthenticated}
         items={cart.items}
         subtotal={cart.subtotal}
         remainingForFreeShipping={cart.remainingForFreeShipping}
         freeShippingProgress={cart.freeShippingProgress}
+        isLoading={cart.isLoading}
+        isMutating={cart.isMutating}
+        cartError={cart.cartError}
+        onClearError={cart.clearCartError}
+        onOpenAuth={(mode) => openAuthModal(mode)}
         onClose={() => setIsCartOpen(false)}
         onUpdateQuantity={cart.updateQuantity}
         onRemoveItem={cart.removeItem}

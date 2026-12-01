@@ -3,10 +3,16 @@ import { formatCurrency } from '../utils/formatters.js';
 
 export function CartDrawer({
   isOpen,
+  isAuthenticated,
   items,
   subtotal,
   remainingForFreeShipping,
   freeShippingProgress,
+  isLoading,
+  isMutating,
+  cartError,
+  onClearError,
+  onOpenAuth,
   onClose,
   onUpdateQuantity,
   onRemoveItem,
@@ -32,9 +38,11 @@ export function CartDrawer({
 
   if (!isOpen) return null;
 
-  function handleCheckout() {
-    onClearCart();
-    setCheckedOut(true);
+  async function handleCheckout() {
+    const result = await onClearCart();
+    if (result?.ok) {
+      setCheckedOut(true);
+    }
   }
 
   return (
@@ -58,34 +66,71 @@ export function CartDrawer({
           </button>
         </div>
 
-        <div className="shipping-progress">
-          {remainingForFreeShipping === 0 && items.length > 0 ? (
-            <strong>Unlocked: Free Express Shipping!</strong>
-          ) : (
-            <span>
-              Add <strong>{formatCurrency(remainingForFreeShipping)}</strong> more for free express
-              shipping
-            </span>
-          )}
-          <div className="progress-track">
-            <div className="progress-fill" style={{ width: `${freeShippingProgress}%` }} />
+        {isAuthenticated && (
+          <div className="shipping-progress">
+            {remainingForFreeShipping === 0 && items.length > 0 ? (
+              <strong>Unlocked: Free Express Shipping!</strong>
+            ) : (
+              <span>
+                Add <strong>{formatCurrency(remainingForFreeShipping)}</strong> more for free express
+                shipping
+              </span>
+            )}
+            <div className="progress-track">
+              <div className="progress-fill" style={{ width: `${freeShippingProgress}%` }} />
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="drawer-body">
-          {checkedOut ? (
+          {cartError && (
+            <div className="cart-error-banner" role="alert">
+              <span>{cartError}</span>
+              <button
+                type="button"
+                className="remove-link"
+                onClick={onClearError}
+                aria-label="Dismiss bag error"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          {!isAuthenticated ? (
+            <div className="empty-state">
+              <h3 style={{ marginTop: 0 }}>Sign in to use your bag</h3>
+              <p style={{ color: 'var(--text-secondary)', marginBottom: '1.25rem' }}>
+                Your shopping bag syncs directly with your Cartify account.
+              </p>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  onClose();
+                  onOpenAuth('login');
+                }}
+              >
+                Sign In / Register
+              </button>
+            </div>
+          ) : checkedOut ? (
             <div className="empty-state">
               <h3 style={{ marginTop: 0 }}>Order Reserved!</h3>
               <p style={{ color: 'var(--text-secondary)' }}>
-                Your Cartify bag has been cleared. Connect your Spring Boot checkout endpoint when
-                ready to submit live orders.
+                Your Cartify bag has been cleared on the server. Add more items anytime.
               </p>
+            </div>
+          ) : isLoading && items.length === 0 ? (
+            <div className="empty-state">
+              <h3 style={{ marginTop: 0 }}>Loading your bag...</h3>
+              <p style={{ color: 'var(--text-secondary)' }}>Syncing items from your account.</p>
             </div>
           ) : items.length === 0 ? (
             <div className="empty-state">
               <h3 style={{ marginTop: 0 }}>Your bag is empty</h3>
               <p style={{ color: 'var(--text-secondary)' }}>
-                Add products from the catalog below to get started.
+                Add products from the catalog to get started.
               </p>
             </div>
           ) : (
@@ -100,6 +145,7 @@ export function CartDrawer({
                     <button
                       type="button"
                       className="qty-btn"
+                      disabled={isMutating}
                       aria-label={`Decrease quantity of ${item.name}`}
                       onClick={() => onUpdateQuantity(item.productId, -1)}
                     >
@@ -109,6 +155,7 @@ export function CartDrawer({
                     <button
                       type="button"
                       className="qty-btn"
+                      disabled={isMutating}
                       aria-label={`Increase quantity of ${item.name}`}
                       onClick={() => onUpdateQuantity(item.productId, 1)}
                     >
@@ -117,32 +164,44 @@ export function CartDrawer({
                     <button
                       type="button"
                       className="remove-link"
+                      disabled={isMutating}
                       onClick={() => onRemoveItem(item.productId)}
                     >
                       Remove
                     </button>
                   </div>
                 </div>
-                <strong>{formatCurrency(item.price * item.quantity)}</strong>
+                <strong>{formatCurrency(item.lineTotal)}</strong>
               </div>
             ))
           )}
         </div>
 
-        {items.length > 0 && (
+        {isAuthenticated && items.length > 0 && (
           <div className="drawer-footer">
             <div className="subtotal-row">
               <span>Subtotal</span>
               <span>{formatCurrency(subtotal)}</span>
             </div>
-            <button
-              type="button"
-              className="btn btn-primary"
-              style={{ width: '100%' }}
-              onClick={handleCheckout}
-            >
-              Proceed to Checkout
-            </button>
+            <div className="drawer-actions">
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ flex: 1 }}
+                disabled={isMutating}
+                onClick={handleCheckout}
+              >
+                {isMutating ? 'Updating...' : 'Proceed to Checkout'}
+              </button>
+              <button
+                type="button"
+                className="details-btn"
+                disabled={isMutating}
+                onClick={onClearCart}
+              >
+                Clear Bag
+              </button>
+            </div>
           </div>
         )}
       </aside>

@@ -77,8 +77,8 @@ export function ProductModal({ product, onClose, onAddToCart }) {
               type="button"
               disabled={!product.inStock}
               className="btn btn-primary modal-cta-btn"
-              onClick={() => {
-                onAddToCart(product);
+              onClick={async () => {
+                await onAddToCart(product);
                 onClose();
               }}
             >

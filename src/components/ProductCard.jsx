@@ -16,10 +16,12 @@ export function ProductCard({ product, onAddToCart, onQuickView }) {
   const isLowStock =
     product.inStock && product.stockQuantity !== null && product.stockQuantity <= 5;
 
-  function handleAdd() {
+  async function handleAdd() {
     if (!product.inStock) return;
-    onAddToCart(product);
-    setJustAdded(true);
+    const result = await onAddToCart(product);
+    if (result?.ok) {
+      setJustAdded(true);
+    }
   }
 
   return (

@@ -6,6 +6,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function AuthModal({
   isOpen,
   initialMode = 'login',
+  notice = '',
   isSubmitting,
   serverError,
   onClearError,
@@ -113,6 +114,8 @@ export function AuthModal({
         </div>
 
         <div className="auth-modal-body">
+          {notice && <p className="auth-notice">{notice}</p>}
+
           <div className="auth-tabs" role="tablist" aria-label="Authentication mode">
             <button
               type="button"
