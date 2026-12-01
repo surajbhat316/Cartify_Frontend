@@ -1,7 +1,17 @@
 import { env } from '../config/env.js';
 import { scrollToSection } from '../utils/scroll.js';
 
-export function Navbar({ searchQuery, onSearchChange, cartCount, onOpenCart }) {
+export function Navbar({
+  user,
+  isAuthenticated,
+  isAuthSubmitting,
+  onOpenAuth,
+  onLogout,
+  cartCount,
+  onOpenCart,
+}) {
+  const userInitial = user?.name?.trim()?.charAt(0)?.toUpperCase() || 'U';
+
   return (
     <header className="navbar">
       <div className="container navbar-inner">
@@ -27,29 +37,41 @@ export function Navbar({ searchQuery, onSearchChange, cartCount, onOpenCart }) {
         </nav>
 
         <div className="nav-actions">
-          <div className="search-box">
-            <svg
-              className="search-icon"
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              aria-hidden="true"
-            >
-              <circle cx="11" cy="11" r="8" />
-              <path d="m21 21-4.3-4.3" />
-            </svg>
-            <input
-              type="search"
-              className="search-input"
-              placeholder="Search products..."
-              aria-label="Search products"
-              value={searchQuery}
-              onChange={(event) => onSearchChange(event.target.value)}
-            />
-          </div>
+          {isAuthenticated && user ? (
+            <div className="user-session-group">
+              <div className="user-chip" title={user.email || user.name}>
+                <span className="user-avatar" aria-hidden="true">
+                  {userInitial}
+                </span>
+                <span className="user-name">{user.name}</span>
+              </div>
+              <button
+                type="button"
+                className="auth-nav-btn"
+                onClick={onLogout}
+                disabled={isAuthSubmitting}
+              >
+                {isAuthSubmitting ? 'Logging out...' : 'Log out'}
+              </button>
+            </div>
+          ) : (
+            <div className="auth-nav-group">
+              <button
+                type="button"
+                className="auth-nav-btn"
+                onClick={() => onOpenAuth('login')}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                className="auth-nav-btn auth-nav-register"
+                onClick={() => onOpenAuth('register')}
+              >
+                Register
+              </button>
+            </div>
+          )}
 
           <button
             type="button"

@@ -1,6 +1,22 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { extractPaginatedProducts, normalizeProduct } from './productApi.js';
+import {
+  extractPaginatedProducts,
+  getProductsEndpointUrl,
+  normalizeProduct,
+} from './productApi.js';
+
+describe('getProductsEndpointUrl', () => {
+  it('appends page, size, and trimmed search query when provided', () => {
+    const url = getProductsEndpointUrl({ page: 0, size: 6, search: '  iphone  ' });
+    assert.ok(url.endsWith('/api/products?page=0&size=6&search=iphone'));
+  });
+
+  it('omits search parameter when search is blank', () => {
+    const url = getProductsEndpointUrl({ page: 1, size: 3, search: '   ' });
+    assert.ok(url.endsWith('/api/products?page=1&size=3'));
+  });
+});
 
 describe('extractPaginatedProducts', () => {
   it('parses the wrapped Spring Boot paginated data.items response', () => {

@@ -8,12 +8,12 @@ export const SORT_OPTIONS = [
 ];
 
 /**
- * Manages dynamic category tabs, search query, and sort order for backend products.
+ * Manages category tabs and sort order for the current page of backend products.
+ * Search is delegated to the Spring Boot backend API.
  * @param {Array} products
  */
 export function useProductFilter(products) {
   const [selectedCategory, setSelectedCategory] = useState('All');
-  const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('default');
 
   const categories = useMemo(() => {
@@ -27,22 +27,9 @@ export function useProductFilter(products) {
   }, [products]);
 
   const filteredProducts = useMemo(() => {
-    const normalizedQuery = searchQuery.trim().toLowerCase();
-
-    const matched = products.filter((product) => {
-      const matchesCategory =
-        selectedCategory === 'All' || product.category === selectedCategory;
-
-      if (!matchesCategory) return false;
-      if (!normalizedQuery) return true;
-
-      return (
-        product.name.toLowerCase().includes(normalizedQuery) ||
-        product.description.toLowerCase().includes(normalizedQuery) ||
-        product.category.toLowerCase().includes(normalizedQuery) ||
-        product.brand.toLowerCase().includes(normalizedQuery)
-      );
-    });
+    const matched = products.filter(
+      (product) => selectedCategory === 'All' || product.category === selectedCategory
+    );
 
     const sorted = [...matched];
     switch (sortBy) {
@@ -61,11 +48,10 @@ export function useProductFilter(products) {
     }
 
     return sorted;
-  }, [products, searchQuery, selectedCategory, sortBy]);
+  }, [products, selectedCategory, sortBy]);
 
   const resetFilters = useCallback(() => {
     setSelectedCategory('All');
-    setSearchQuery('');
     setSortBy('default');
   }, []);
 
@@ -73,8 +59,6 @@ export function useProductFilter(products) {
     categories,
     selectedCategory,
     setSelectedCategory,
-    searchQuery,
-    setSearchQuery,
     sortBy,
     setSortBy,
     filteredProducts,

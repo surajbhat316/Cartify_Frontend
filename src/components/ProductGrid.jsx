@@ -2,6 +2,7 @@ import { SORT_OPTIONS } from '../hooks/useProductFilter.js';
 import { getProductsEndpointUrl } from '../services/productApi.js';
 import { Pagination } from './Pagination.jsx';
 import { ProductCard } from './ProductCard.jsx';
+import { SearchInput } from './SearchInput.jsx';
 
 export function ProductGrid({
   products,
@@ -11,6 +12,8 @@ export function ProductGrid({
   pageSize,
   totalPages,
   isLastPage,
+  searchQuery,
+  activeSearch,
   isLoading,
   error,
   categories,
@@ -18,6 +21,9 @@ export function ProductGrid({
   onSelectCategory,
   sortBy,
   onSortChange,
+  onSearchChange,
+  onSearchSubmit,
+  onClearSearch,
   onResetFilters,
   onPageChange,
   onPageSizeChange,
@@ -25,8 +31,12 @@ export function ProductGrid({
   onAddToCart,
   onQuickView,
 }) {
-  const endpointUrl = getProductsEndpointUrl();
-  const isInitialLoading = isLoading && pageCount === 0;
+  const endpointUrl = getProductsEndpointUrl({
+    page,
+    size: pageSize,
+    search: activeSearch,
+  });
+  const isInitialLoading = isLoading && pageCount === 0 && !activeSearch;
   const isRefreshingPage = isLoading && pageCount > 0;
 
   return (
@@ -35,13 +45,15 @@ export function ProductGrid({
         <div className="section-header">
           <div>
             <p className="section-kicker">Live Catalog</p>
-            <h2 className="section-title">All Products</h2>
+            <h2 className="section-title">
+              {activeSearch ? `Results for "${activeSearch}"` : 'All Products'}
+            </h2>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
             <span style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
               {isLoading
-                ? 'Loading products...'
+                ? 'Searching catalog...'
                 : totalPages > 1
                   ? `Showing ${products.length} on page ${page + 1} (${totalCount} total)`
                   : `Showing ${products.length} of ${totalCount} ${totalCount === 1 ? 'product' : 'products'}`}
@@ -58,47 +70,61 @@ export function ProductGrid({
           </div>
         </div>
 
-        {!isInitialLoading && !error && pageCount > 0 && (
-          <div className="filter-toolbar">
-            <div className="category-pills" role="tablist" aria-label="Product categories">
-              {categories.map((category) => {
-                const isActive = selectedCategory === category;
-                return (
-                  <button
-                    key={category}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    className={`category-pill ${isActive ? 'active' : ''}`}
-                    onClick={() => onSelectCategory(category)}
-                  >
-                    {category}
-                  </button>
-                );
-              })}
+        {!isInitialLoading && !error && (pageCount > 0 || activeSearch || searchQuery) && (
+          <>
+            <div className="products-search-row">
+              <SearchInput
+                className="toolbar-search"
+                value={searchQuery}
+                onChange={onSearchChange}
+                onSubmit={onSearchSubmit}
+                onClear={onClearSearch}
+                placeholder="Search products by name or description..."
+                ariaLabel="Search products by name or description"
+              />
             </div>
 
-            <label>
-              <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>
-                Sort products
-              </span>
-              <select
-                className="sort-select"
-                value={sortBy}
-                onChange={(event) => onSortChange(event.target.value)}
-                aria-label="Sort products"
-              >
-                {SORT_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+            <div className="filter-toolbar">
+              <div className="category-pills" role="tablist" aria-label="Product categories">
+                {categories.map((category) => {
+                  const isActive = selectedCategory === category;
+                  return (
+                    <button
+                      key={category}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      className={`category-pill ${isActive ? 'active' : ''}`}
+                      onClick={() => onSelectCategory(category)}
+                    >
+                      {category}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <label>
+                <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>
+                  Sort products
+                </span>
+                <select
+                  className="sort-select"
+                  value={sortBy}
+                  onChange={(event) => onSortChange(event.target.value)}
+                  aria-label="Sort products"
+                >
+                  {SORT_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </>
         )}
 
-        {isInitialLoading ? (
+        {isInitialLoading || (isLoading && pageCount === 0) ? (
           <div className="product-grid" aria-label="Loading products">
             {Array.from({ length: 6 }).map((_, index) => (
               <div key={index} className="skeleton-card" aria-hidden="true">
@@ -122,6 +148,16 @@ export function ProductGrid({
               Retry Connection
             </button>
           </div>
+        ) : pageCount === 0 && activeSearch ? (
+          <div className="empty-state">
+            <h3 style={{ marginTop: 0 }}>No products found for "{activeSearch}"</h3>
+            <p style={{ color: 'var(--text-secondary)', marginBottom: '1.25rem' }}>
+              Try a different keyword or clear the search to view all products.
+            </p>
+            <button type="button" className="btn btn-dark" onClick={onClearSearch}>
+              Clear Search
+            </button>
+          </div>
         ) : pageCount === 0 ? (
           <div className="empty-state">
             <h3 style={{ marginTop: 0 }}>No products yet</h3>
@@ -135,12 +171,12 @@ export function ProductGrid({
           </div>
         ) : products.length === 0 ? (
           <div className="empty-state">
-            <h3 style={{ marginTop: 0 }}>No matching products</h3>
+            <h3 style={{ marginTop: 0 }}>No matching products in this category</h3>
             <p style={{ color: 'var(--text-secondary)', marginBottom: '1.25rem' }}>
-              Try clearing your search or switching back to all categories.
+              Try switching back to all categories.
             </p>
             <button type="button" className="btn btn-dark" onClick={onResetFilters}>
-              Show All Products
+              Show All Categories
             </button>
           </div>
         ) : (

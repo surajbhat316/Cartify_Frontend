@@ -10,7 +10,7 @@ const ROTATING_LINES = [
   'Anything You Need',
 ];
 
-export function WelcomeHero({ productCount, isLoading }) {
+export function WelcomeHero({ productCount, isLoading, userName }) {
   const [phraseIndex, setPhraseIndex] = useState(0);
 
   useEffect(() => {
@@ -37,7 +37,15 @@ export function WelcomeHero({ productCount, isLoading }) {
         </span>
 
         <h1 className="welcome-title anim-reveal anim-delay-2">
-          Welcome to <span>{env.appName}</span>.
+          {userName ? (
+            <>
+              Welcome back, <span>{userName}</span>.
+            </>
+          ) : (
+            <>
+              Welcome to <span>{env.appName}</span>.
+            </>
+          )}
           <br />
           Discover{' '}
           <span key={phraseIndex} className="welcome-rotating-phrase">

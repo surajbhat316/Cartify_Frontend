@@ -108,45 +108,79 @@ export function extractPaginatedProducts(payload) {
 
 /**
  * Builds the full products endpoint URL from environment configuration.
- * @param {{ page?: number, size?: number }} [params]
+ * @param {{ page?: number, size?: number, search?: string }} [params]
  * @returns {string}
  */
 export function getProductsEndpointUrl(params) {
   const baseUrl = `${env.apiBaseUrl}${env.productsEndpoint}`;
   if (!params) return baseUrl;
 
-  const search = new URLSearchParams();
+  const queryParams = new URLSearchParams();
   if (Number.isInteger(params.page) && params.page >= 0) {
-    search.set('page', String(params.page));
+    queryParams.set('page', String(params.page));
   }
   if (Number.isInteger(params.size) && params.size > 0) {
-    search.set('size', String(params.size));
+    queryParams.set('size', String(params.size));
+  }
+  const trimmedSearch = typeof params.search === 'string' ? params.search.trim() : '';
+  if (trimmedSearch) {
+    queryParams.set('search', trimmedSearch);
   }
 
-  const query = search.toString();
+  const query = queryParams.toString();
   if (!query) return baseUrl;
   return `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}${query}`;
 }
 
 /**
  * Fetches a page of products from the Spring Boot backend API.
- * @param {{ page?: number, size?: number, signal?: AbortSignal }} [options]
+ * Includes Bearer token if provided and retries once on 401 via onUnauthorizedRefresh.
+ * @param {{
+ *   page?: number,
+ *   size?: number,
+ *   search?: string,
+ *   accessToken?: string,
+ *   onUnauthorizedRefresh?: () => Promise<string | null>,
+ *   signal?: AbortSignal,
+ * }} [options]
  */
 export async function fetchProducts({
   page = 0,
   size = env.productsPageSize,
+  search = '',
+  accessToken = '',
+  onUnauthorizedRefresh,
   signal,
 } = {}) {
-  const url = getProductsEndpointUrl({ page, size });
-  const headers = {
-    Accept: 'application/json',
-  };
+  const url = getProductsEndpointUrl({ page, size, search });
 
-  if (env.publicStorefrontKey) {
-    headers['X-Storefront-Key'] = env.publicStorefrontKey;
+  function buildHeaders(token) {
+    const headers = { Accept: 'application/json' };
+    if (env.publicStorefrontKey) {
+      headers['X-Storefront-Key'] = env.publicStorefrontKey;
+    }
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    return headers;
   }
 
-  const response = await fetch(url, { method: 'GET', headers, signal });
+  let response = await fetch(url, {
+    method: 'GET',
+    headers: buildHeaders(accessToken),
+    signal,
+  });
+
+  if (response.status === 401 && accessToken && typeof onUnauthorizedRefresh === 'function') {
+    const freshToken = await onUnauthorizedRefresh();
+    if (freshToken) {
+      response = await fetch(url, {
+        method: 'GET',
+        headers: buildHeaders(freshToken),
+        signal,
+      });
+    }
+  }
 
   if (!response.ok) {
     throw new Error(`Backend returned HTTP ${response.status} (${response.statusText || 'Error'})`);
