@@ -31,7 +31,6 @@ export const env = Object.freeze({
   authLogoutEndpoint: normalizeEndpoint(metaEnv.VITE_AUTH_LOGOUT_ENDPOINT, '/api/auth/logout'),
   cartEndpoint: normalizeEndpoint(metaEnv.VITE_CART_ENDPOINT, '/api/cart'),
   ordersEndpoint: normalizeEndpoint(metaEnv.VITE_ORDERS_ENDPOINT, '/api/orders'),
-  publicStorefrontKey: metaEnv.VITE_PUBLIC_STOREFRONT_KEY?.trim() || '',
   supportEmail: metaEnv.VITE_SUPPORT_EMAIL?.trim() || 'support@cartify.store',
   freeShippingThreshold: parsePositiveNumber(metaEnv.VITE_FREE_SHIPPING_THRESHOLD, 75),
 });

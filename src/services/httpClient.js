@@ -1,5 +1,3 @@
-import { env } from '../config/env.js';
-
 export async function safeParseJson(response) {
   if (response.status === 204) return null;
   const text = await response.text();
@@ -40,9 +38,6 @@ export async function apiRequest(
     };
     if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
-    }
-    if (env.publicStorefrontKey) {
-      headers['X-Storefront-Key'] = env.publicStorefrontKey;
     }
     if (token) {
       headers.Authorization = `Bearer ${token}`;
