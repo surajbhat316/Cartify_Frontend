@@ -3,17 +3,20 @@ import { AuthModal } from './components/AuthModal.jsx';
 import { CartDrawer } from './components/CartDrawer.jsx';
 import { Footer } from './components/Footer.jsx';
 import { Navbar } from './components/Navbar.jsx';
+import { OrdersDrawer } from './components/OrdersDrawer.jsx';
 import { ProductGrid } from './components/ProductGrid.jsx';
 import { ProductModal } from './components/ProductModal.jsx';
 import { WelcomeHero } from './components/WelcomeHero.jsx';
 import { useAuth } from './hooks/useAuth.js';
 import { useCart } from './hooks/useCart.js';
+import { useOrders } from './hooks/useOrders.js';
 import { useProductFilter } from './hooks/useProductFilter.js';
 import { useProducts } from './hooks/useProducts.js';
 import { scrollToSection } from './utils/scroll.js';
 
 export default function App() {
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [isOrdersOpen, setIsOrdersOpen] = useState(false);
   const [inspectedProduct, setInspectedProduct] = useState(null);
   const [pendingBagProduct, setPendingBagProduct] = useState(null);
   const [authModalState, setAuthModalState] = useState({
@@ -56,6 +59,13 @@ export default function App() {
     accessToken: auth.accessToken,
     isAuthenticated: auth.isAuthenticated,
     onUnauthorizedRefresh: handleUnauthorizedRefresh,
+  });
+
+  const orders = useOrders({
+    accessToken: auth.accessToken,
+    isAuthenticated: auth.isAuthenticated,
+    onUnauthorizedRefresh: handleUnauthorizedRefresh,
+    onOrderPlaced: cart.reloadCart,
   });
 
   function openAuthModal(mode = 'login', notice = '') {
@@ -126,6 +136,8 @@ export default function App() {
         isAuthSubmitting={auth.isSubmitting}
         onOpenAuth={(mode) => openAuthModal(mode)}
         onLogout={auth.logout}
+        orderCount={orders.orderCount}
+        onOpenOrders={() => setIsOrdersOpen(true)}
         cartCount={cart.itemCount}
         onOpenCart={() => setIsCartOpen(true)}
       />
@@ -203,13 +215,28 @@ export default function App() {
         freeShippingProgress={cart.freeShippingProgress}
         isLoading={cart.isLoading}
         isMutating={cart.isMutating}
+        isPlacingOrder={orders.isPlacingOrder}
         cartError={cart.cartError}
         onClearError={cart.clearCartError}
         onOpenAuth={(mode) => openAuthModal(mode)}
+        onOpenOrders={() => setIsOrdersOpen(true)}
         onClose={() => setIsCartOpen(false)}
         onUpdateQuantity={cart.updateQuantity}
         onRemoveItem={cart.removeItem}
         onClearCart={cart.clearCart}
+        onPlaceOrder={orders.submitOrder}
+      />
+
+      <OrdersDrawer
+        isOpen={isOrdersOpen}
+        isAuthenticated={auth.isAuthenticated}
+        orders={orders.orders}
+        isLoading={orders.isLoading}
+        orderError={orders.orderError}
+        onClearError={orders.clearOrderError}
+        onRefresh={orders.reloadOrders}
+        onOpenAuth={(mode) => openAuthModal(mode)}
+        onClose={() => setIsOrdersOpen(false)}
       />
     </>
   );

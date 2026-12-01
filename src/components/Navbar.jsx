@@ -7,6 +7,8 @@ export function Navbar({
   isAuthSubmitting,
   onOpenAuth,
   onLogout,
+  orderCount,
+  onOpenOrders,
   cartCount,
   onOpenCart,
 }) {
@@ -45,6 +47,14 @@ export function Navbar({
                 </span>
                 <span className="user-name">{user.name}</span>
               </div>
+              <button
+                type="button"
+                className="auth-nav-btn"
+                onClick={onOpenOrders}
+                aria-label={`View orders (${orderCount})`}
+              >
+                Orders{orderCount > 0 ? ` (${orderCount})` : ''}
+              </button>
               <button
                 type="button"
                 className="auth-nav-btn"

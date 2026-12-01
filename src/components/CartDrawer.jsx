@@ -10,19 +10,25 @@ export function CartDrawer({
   freeShippingProgress,
   isLoading,
   isMutating,
+  isPlacingOrder,
   cartError,
   onClearError,
   onOpenAuth,
+  onOpenOrders,
   onClose,
   onUpdateQuantity,
   onRemoveItem,
   onClearCart,
+  onPlaceOrder,
 }) {
-  const [checkedOut, setCheckedOut] = useState(false);
+  const [shippingAddress, setShippingAddress] = useState('');
+  const [addressError, setAddressError] = useState('');
+  const [placedOrder, setPlacedOrder] = useState(null);
 
   useEffect(() => {
     if (!isOpen) {
-      setCheckedOut(false);
+      setPlacedOrder(null);
+      setAddressError('');
       return undefined;
     }
 
@@ -38,10 +44,22 @@ export function CartDrawer({
 
   if (!isOpen) return null;
 
-  async function handleCheckout() {
-    const result = await onClearCart();
+  async function handleCheckoutSubmit(event) {
+    event.preventDefault();
+    setAddressError('');
+
+    const trimmedAddress = shippingAddress.trim();
+    if (trimmedAddress.length < 5) {
+      setAddressError('Please enter a valid shipping address.');
+      return;
+    }
+
+    const result = await onPlaceOrder(trimmedAddress);
     if (result?.ok) {
-      setCheckedOut(true);
+      setPlacedOrder(result.order);
+      setShippingAddress('');
+    } else if (result?.error) {
+      setAddressError(result.error);
     }
   }
 
@@ -114,12 +132,28 @@ export function CartDrawer({
                 Sign In / Register
               </button>
             </div>
-          ) : checkedOut ? (
+          ) : placedOrder ? (
             <div className="empty-state">
-              <h3 style={{ marginTop: 0 }}>Order Reserved!</h3>
-              <p style={{ color: 'var(--text-secondary)' }}>
-                Your Cartify bag has been cleared on the server. Add more items anytime.
+              <h3 style={{ marginTop: 0 }}>Order #{placedOrder.orderNumber} Placed!</h3>
+              <p style={{ color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>
+                Status: <strong>{placedOrder.status}</strong> • Total:{' '}
+                <strong>{formatCurrency(placedOrder.totalAmount)}</strong>
               </p>
+              {placedOrder.shippingAddress && (
+                <p style={{ color: 'var(--text-secondary)', marginBottom: '1.25rem' }}>
+                  Shipping to: {placedOrder.shippingAddress}
+                </p>
+              )}
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  onClose();
+                  onOpenOrders();
+                }}
+              >
+                View My Orders
+              </button>
             </div>
           ) : isLoading && items.length === 0 ? (
             <div className="empty-state">
@@ -145,7 +179,7 @@ export function CartDrawer({
                     <button
                       type="button"
                       className="qty-btn"
-                      disabled={isMutating}
+                      disabled={isMutating || isPlacingOrder}
                       aria-label={`Decrease quantity of ${item.name}`}
                       onClick={() => onUpdateQuantity(item.productId, -1)}
                     >
@@ -155,7 +189,7 @@ export function CartDrawer({
                     <button
                       type="button"
                       className="qty-btn"
-                      disabled={isMutating}
+                      disabled={isMutating || isPlacingOrder}
                       aria-label={`Increase quantity of ${item.name}`}
                       onClick={() => onUpdateQuantity(item.productId, 1)}
                     >
@@ -164,7 +198,7 @@ export function CartDrawer({
                     <button
                       type="button"
                       className="remove-link"
-                      disabled={isMutating}
+                      disabled={isMutating || isPlacingOrder}
                       onClick={() => onRemoveItem(item.productId)}
                     >
                       Remove
@@ -183,25 +217,47 @@ export function CartDrawer({
               <span>Subtotal</span>
               <span>{formatCurrency(subtotal)}</span>
             </div>
-            <div className="drawer-actions">
-              <button
-                type="button"
-                className="btn btn-primary"
-                style={{ flex: 1 }}
-                disabled={isMutating}
-                onClick={handleCheckout}
-              >
-                {isMutating ? 'Updating...' : 'Proceed to Checkout'}
-              </button>
-              <button
-                type="button"
-                className="details-btn"
-                disabled={isMutating}
-                onClick={onClearCart}
-              >
-                Clear Bag
-              </button>
-            </div>
+
+            <form className="checkout-form" onSubmit={handleCheckoutSubmit} noValidate>
+              <label className="auth-field" style={{ marginBottom: '0.75rem' }}>
+                <span>Shipping Address</span>
+                <input
+                  type="text"
+                  placeholder="221B Baker Street"
+                  value={shippingAddress}
+                  disabled={isMutating || isPlacingOrder}
+                  onChange={(event) => {
+                    setShippingAddress(event.target.value);
+                    setAddressError('');
+                  }}
+                />
+              </label>
+
+              {addressError && (
+                <p className="auth-error" role="alert" style={{ marginBottom: '0.75rem' }}>
+                  {addressError}
+                </p>
+              )}
+
+              <div className="drawer-actions">
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  style={{ flex: 1 }}
+                  disabled={isMutating || isPlacingOrder}
+                >
+                  {isPlacingOrder ? 'Placing Order...' : 'Place Order'}
+                </button>
+                <button
+                  type="button"
+                  className="details-btn"
+                  disabled={isMutating || isPlacingOrder}
+                  onClick={onClearCart}
+                >
+                  Clear Bag
+                </button>
+              </div>
+            </form>
           </div>
         )}
       </aside>
